@@ -46,7 +46,7 @@ class CESTAT:
         resp.raise_for_status()
 
         soup = BeautifulSoup(resp.text, "html.parser")
-        token_tag = soup.find("input", {"name": "csrf_token"})
+        token_tag = soup.find("input", {"name": "csrf_token"}) or soup.find("input", {"name": "csrf_test_name"})
 
         if not token_tag or not token_tag.get("value"):
             raise RuntimeError("CSRF token not found")
@@ -84,7 +84,7 @@ class CESTAT:
         benches = self.config["benches"]
         order_type = self.config["order_type"]
         date_format = self.config["date_format"]
-        fieldnames = self.config["field_names"]
+        fieldnames = self.config["columns"]
         
         try:
             for order_name, order in order_type.items():

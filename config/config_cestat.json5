@@ -1,12 +1,13 @@
 {
   home_url: "https://cestat.gov.in",
-  base_url: "https://cestat.gov.in/order-status",
-  api_url: "https://cestat.gov.in/ajax/order-status-web",
+  base_url: "https://cestat.gov.in//final-order-status",
+  api_url: "https://cestat.gov.in//order-status-web",
   date_format: "%d-%m-%Y",
   filter_on: "parties",
   headers: {
     "User-Agent": "Mozilla/5.0",
   },
+  final_columns: ["board","company","bench_name","order_type","parties_no","parties","date","pdf_link"],
   api_payload: {
     tab: 4,
     csrf_token: "",
@@ -34,7 +35,7 @@
     "daily/interim": "",
     final: "F",
   },
-  field_names: [
+  columns: [
     "board",
     "bench_code",
     "bench_name",

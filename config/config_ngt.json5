@@ -34,11 +34,12 @@
     "order_type",
     "srno",
     "zonal_bench",
+    "diary_number",
     "case_number",
     "case",
     "date",
     "status",
-    "pdf_link",
+    "link",
   ],
   headers: {
     "User-Agent": "Mozilla/5.0",

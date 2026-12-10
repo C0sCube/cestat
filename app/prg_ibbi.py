@@ -26,13 +26,58 @@ class IBBI:
         self.sections = self.config["sections"]
         self.base_site = self.config["base_url"]
         self.selectors = self.config["selectors"]
+        self.final_columns = self.config["final_columns"]
         self.regex_pdf = re.compile(self.config["regex"]["pdf"])
 
 
-    def extract_rows(self, soup):
+    def normalize_name(self,text: str) -> str:
+        text = "" if text is None else str(text)
         
-        table = self.selectors["table"]
-        table = soup.select_one(table)
+        text = re.sub(r"\b(limted|limlited|limited|ltd)\.?\b", "ltd", text, flags=re.IGNORECASE)
+        text = re.sub(r"\b(private|pvt)\.?\b", "pvt", text, flags=re.IGNORECASE)
+        text = re.sub(r"\bco\.?\b", "co", text, flags=re.IGNORECASE)
+
+        text = text.replace("&amp;", "&").replace("&amp;amp;", "&")
+        text = re.sub(r"\band\b", "&", text, flags=re.IGNORECASE)
+
+        # whitespace cleanup
+        text = re.sub(r"\s+", " ", text).strip()
+        return text.lower()
+
+
+    # def extract_rows(self, soup):
+        
+    #     table = self.selectors["table"]
+    #     table = soup.select_one(table)
+    #     if not table:
+    #         return []
+
+    #     rows = table.find_all("tr")
+    #     if len(rows) <= 1:
+    #         return []
+
+    #     results = []
+
+    #     for row in rows[1:]:
+    #         cols = [td.get_text(strip=True) for td in row.find_all("td")]
+    #         link_tag = row.find(self.selectors["link"])
+    #         pdf_link = ""
+
+    #         if link_tag:
+    #             onclick = link_tag.get("onclick", "")
+    #             match = self.regex_pdf.search(onclick)
+
+    #             if match:
+    #                 pdf_link = self.base_site + match.group(1)
+
+    #         if cols:
+    #             cols.append(pdf_link)
+    #             results.append(cols)
+
+    #     return results
+    
+    def extract_rows(self, soup):
+        table = soup.select_one(self.selectors["table"])
         if not table:
             return []
 
@@ -41,24 +86,20 @@ class IBBI:
             return []
 
         results = []
-
         for row in rows[1:]:
             cols = [td.get_text(strip=True) for td in row.find_all("td")]
-            link_tag = row.find(self.selectors["link"])
+            link_tag = row.select_one(self.selectors["link"])
             pdf_link = ""
 
-            if link_tag:
-                onclick = link_tag.get("onclick", "")
-                match = self.regex_pdf.search(onclick)
-
-                if match:
-                    pdf_link = self.base_site + match.group(1)
+            if link_tag and link_tag.get("href"):
+                pdf_link = self.base_site + link_tag["href"]
 
             if cols:
                 cols.append(pdf_link)
                 results.append(cols)
 
         return results
+
 
     def fetch_pages(self, name):
         page = 1
@@ -202,61 +243,74 @@ class IBBI:
                 results[section_name] = df
 
         return results
-    
-    
-    # def prepare_df(self, df):
-    #     df = df.copy()
-    #     df.columns = df.columns.str.strip().str.lower()
-
-    #     # clean directly on real columns
-    #     df["case"] = df.get("case", "").astype(str).str.strip().str.lower()
-    #     df["remark"] = df.get("remark", "").astype(str).str.strip().str.lower()
-    #     df["date"] = pd.to_datetime(df.get("date"), errors="coerce")
-
-    #     # keep only stable columns
-    #     # df = df[["date", "case", "remark", "pdf_link"]]
-
-    #     # dedupe
-    #     df = df.drop_duplicates(subset=["pdf_link"])
-
-    #     # hash using actual fields
-    #     df["hash_id"] = df.apply(
-    #         lambda r: hashlib.md5(
-    #             f"{r['date']}|{r['case']}|{r['remark']}".encode()
-    #         ).hexdigest(),
-    #         axis=1
-    #     )
-
-    #     return df
+        
     def prepare_df(self, df):
         df = df.copy()
         df.columns = df.columns.str.strip().str.lower()
 
         # clean directly on real columns
-        df["case"] = df.get("case", "").astype(str).str.strip().str.lower()
+        df["parties"] = df.get("parties", "").astype(str).str.strip().str.lower()
         df["remark"] = df.get("remark", "").astype(str).str.strip().str.lower()
-        df["date"] = pd.to_datetime(df.get("date"), errors="coerce")
-
+        #df["date"] = pd.to_datetime(df.get("date"), errors="coerce")
+        df["date"] = df.get("date", "").astype(str).str.strip().str.lower()
+        
         # keep only stable columns
         # df = df[["date", "case", "remark", "pdf_link"]]
 
         # dedupe
-        df = df.drop_duplicates(subset=["pdf_link"])
+        # df = df.drop_duplicates(subset=["link"])
 
         # hash using actual fields
-        df["hash_id"] = df.apply(
-            lambda r: hashlib.md5(
-                f"{r['date']}{r['case']}|{r['pdf_link']}".encode() #|{r['case']}|{r['remark']}
-            ).hexdigest(),
-            axis=1
-        )
+        #commented for v2
+        # df["hash_id"] = df.apply(
+        #     lambda r: hashlib.md5(
+        #         f"{r['date']}{r['parties']}|{r['pdf_link']}".encode() #|{r['case']}|{r['remark']}
+        #     ).hexdigest(),
+        #     axis=1
+        # )
 
         return df
 
-    def filter_data(self, data_dict, ref_path):
+    
+    def filter_datav2(self, data_dict, companies, filter_on=""):
+        final_results = {}
+
+        # compile regex ONCE
+        search_company = rf"(?i)\b((?:{'|'.join(map(re.escape, companies))}))\b"
+
+        for section_name, df in data_dict.items():
+            print(f"Processing: {section_name}")
+
+
+            print("RAW DF:", df.shape)
+            # final_df = self.prepare_df(df)
+            
+            # print()
+            
+            final_df = df
+
+            print("AFTER PREPARE:", final_df.shape) 
+
+
+            # normalize column you want to search in
+            final_df["norm"] = final_df[filter_on].astype(str).apply(self.normalize_name)
+
+            # extract company match
+            final_df["company"] = final_df["norm"].str.extract(search_company, expand=False)
+
+            # ✅ DO NOT FILTER
+            # ✅ DO NOT CALL select_data
+            # ✅ RETURN FULL DF
+
+            final_results[section_name] = final_df
+
+        return final_results
+
+    
+    def filter_data(self, data_dict, ref_path, companies, filter_on = ""):
 
         df_old = pd.read_excel(ref_path)
-        prev_map = df_old.set_index("pdf_link")["hash_id"].to_dict()
+        prev_map = df_old.set_index("link")["hash_id"].to_dict()
 
         final_results = {}
         compared_results = {}
@@ -265,10 +319,11 @@ class IBBI:
 
             print(f"Processing: {section_name}")
 
-            df_new = self.prepare_df(df)
-
+            # df_new = self.prepare_df(df)
+            df_new = df
+            
             def classify(row):
-                key = row["pdf_link"]
+                key = row["link"]
 
                 if key not in prev_map:
                     return "NEW"
@@ -283,11 +338,46 @@ class IBBI:
 
             final_df = df_new[df_new["status"].isin(["NEW", "UPDATED"])]
             compared_df = df_new
+            
+            self.logger.info(f"NEW TICKS: {final_df.shape}")
+            
+            #search if company matches
+            search_company = rf"(?i)\b((?:{'|'.join(map(re.escape, companies))}))\b"
+            final_df["norm"] = final_df[filter_on].astype(str).apply(self.normalize_name)
+            final_df["company"] = final_df["norm"].str.extract(search_company, expand=False)
+            m = final_df["norm"].str.contains(search_company, case=False, na=False, regex=True)
 
-            final_results[section_name] = final_df
+            matched_df = final_df[final_df["company"].notna()]
+            
+            
+            add_df = self.select_data(final_df)
+            
+            final_results[section_name] = add_df
             compared_results[section_name] = compared_df
+            
+            self.logger.info(f"AFTER SEARCH: {final_results.shape}")
 
         return final_results, compared_results
+    
+    
+    def select_data(self, df:pd.DataFrame):
+        
+        select_cols = self.final_columns
+        df_cols = df.columns
+        
+        print(f"SELECT COL: {select_cols}")
+        print(f"DATA COL: {df_cols}")
+        
+        df1 = df.copy()
+        
+        for col in select_cols:
+            if col not in df_cols:
+                df1[col] = ""
+        
+        df2 = df1[select_cols]
+        
+        return df2
+        
     
     # def filter_data(self, current_data: dict, file_path: str):
 
